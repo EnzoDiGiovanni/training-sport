@@ -19,10 +19,10 @@
             {
                 "kind": "run",
                 "label": "Course",
-                "duration_min": 20,
-                "speed_min_kmh": 8,
+                "duration_min": 30,
+                "speed_min_kmh": 8.5,
                 "speed_max_kmh": 9,
-                "incline_pct": 1
+                "incline_pct": 2
             },
             {
                 "kind": "cooldown",
@@ -104,20 +104,20 @@
             },
             {
                 "kind": "repeat",
-                "repeat_count": 5,
+                "repeat_count": 8,
                 "children": [
                     {
                         "kind": "fast",
                         "label": "Accélération",
-                        "duration_min": 1,
+                        "duration_min": 2,
                         "speed_min_kmh": 9.5,
                         "speed_max_kmh": 10,
-                        "incline_pct": 0
+                        "incline_pct": 2
                     },
                     {
                         "kind": "recovery",
                         "label": "Récupération active",
-                        "duration_min": 2,
+                        "duration_min": 1,
                         "speed_min_kmh": 7,
                         "speed_max_kmh": 7,
                         "incline_pct": 0
@@ -223,9 +223,9 @@
             {
                 "kind": "run",
                 "label": "Course",
-                "duration_min": 28,
-                "speed_min_kmh": 8,
-                "speed_max_kmh": 8.5,
+                "duration_min": 40,
+                "speed_min_kmh": 8.5,
+                "speed_max_kmh": 9,
                 "incline_pct": 1
             },
             {

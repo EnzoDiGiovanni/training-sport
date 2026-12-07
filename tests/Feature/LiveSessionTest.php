@@ -111,7 +111,7 @@ it('records a run, computes the average speed and rejects speeds above the tread
         ->assertRedirect('/seance-en-cours/recap');
     $session = SessionStarter::current($user)->load('run');
     expect($session->run->average_speed_kmh)->toBe(9.0)
-        ->and($session->run->cycles_planned)->toBe(5)
+        ->and($session->run->cycles_planned)->toBe(8)
         ->and($session->duration_seconds)->toBe(1800);
 
     $this->get('/seance-en-cours/recap')->assertInertia(fn ($p) => $p->component('Live/Summary')->where('kcal', 299));
@@ -145,4 +145,58 @@ it('starts a late session on the planned past day, never in the future', functio
     $this->post('/seances/'.workout('Fractionné')->id.'/demarrer', ['date' => today()->addDay()->toDateString(), 'abandon_current' => true])
         ->assertSessionHasErrors('date');
     expect(SessionStarter::current($user)->workout_name)->toBe('Musculation A');
+});
+
+it('hardens an easy run in the program only when asked', function () {
+    $user = owner();
+    $run = fn (int $rpe, int $cycles) => $this->post('/seance-en-cours/course', ['duration' => '34:00', 'distance_km' => 5, 'cycles_completed' => $cycles, 'rpe' => $rpe]);
+
+    // Dur ou incomplet : aucune proposition.
+    $this->actingAs($user)->post('/seances/'.workout('Fractionné')->id.'/demarrer');
+    $run(4, 8);
+    $this->get('/seance-en-cours/recap')->assertInertia(fn ($p) => $p->where('progression', []));
+    $run(2, 7);
+    $this->get('/seance-en-cours/recap')->assertInertia(fn ($p) => $p->where('progression', []));
+
+    $run(2, 8);
+    $this->get('/seance-en-cours/recap')->assertInertia(fn ($p) => $p->where('progression', ['Fractionné : 9 cycles au lieu de 8']));
+    $this->post('/seance-en-cours/terminer', ['harden' => false])->assertRedirect('/');
+    expect(workout('Fractionné')->segments->firstWhere('kind.value', 'repeat')->repeat_count)->toBe(8);
+
+    $this->post('/seances/'.workout('Endurance longue')->id.'/demarrer');
+    $run(1, 0);
+    $this->post('/seance-en-cours/terminer', ['harden' => true])->assertSessionHas('toast', 'Séance enregistrée, programme durci');
+    expect(workout('Endurance longue')->segments->firstWhere('kind.value', 'run')->duration_min)->toBe(42.0);
+});
+
+it('raises the load when every set hits the top of the range, else the reps, and prefills it next time', function () {
+    $user = owner();
+    $this->actingAs($user)->post('/seances/'.workout('Musculation A')->id.'/demarrer');
+    $session = SessionStarter::current($user)->load('exercises.sets');
+    $this->putJson('/api/live', ['exercises' => $session->exercises->map(fn ($e) => ['id' => $e->id, 'note' => null, 'sets' => $e->sets->map(fn ($s) => [
+        'weight_kg' => $s->weight_kg, 'reps' => $e->target_reps_max, 'is_completed' => true,
+    ])->all()])->all()])->assertOk();
+    $this->get('/seance-en-cours/recap')->assertInertia(fn ($p) => $p->where('progression.0', 'Développé couché haltères : 9–13 rép. (+1)') // haltères déjà au max (10 kg)
+        ->where('progression.2', 'Fentes bulgares : 9 kg (+1)'));
+    $this->travel(1)->hours(); // la séance dure : le programme est modifié après la séance réalisée
+    $this->post('/seance-en-cours/terminer', ['rpe' => 2, 'harden' => true])->assertRedirect('/');
+
+    $we = workout('Musculation A')->exercises;
+    expect($we[0]->reps_min)->toBe(9)->and($we[2]->target_weight_kg)->toBe(9.0);
+
+    $this->post('/seances/'.workout('Musculation A')->id.'/demarrer');
+    $next = SessionStarter::current($user)->load('exercises.sets')->exercises;
+    expect($next[2]->sets[0]->weight_kg)->toBe(9.0)->and($next[2]->sets[0]->reps)->toBe(8)
+        ->and($next[0]->sets[0]->reps)->toBe(12);
+});
+
+it('does not harden a strength session rated hard', function () {
+    $user = owner();
+    $this->actingAs($user)->post('/seances/'.workout('Musculation A')->id.'/demarrer');
+    $session = SessionStarter::current($user)->load('exercises.sets');
+    $this->putJson('/api/live', ['exercises' => $session->exercises->map(fn ($e) => ['id' => $e->id, 'note' => null, 'sets' => $e->sets->map(fn ($s) => [
+        'weight_kg' => $s->weight_kg, 'reps' => $e->target_reps_max, 'is_completed' => true,
+    ])->all()])->all()])->assertOk();
+    $this->post('/seance-en-cours/terminer', ['rpe' => 4, 'harden' => true])->assertSessionHas('toast', 'Séance enregistrée');
+    expect(workout('Musculation A')->exercises[2]->target_weight_kg)->toBe(8.0);
 });

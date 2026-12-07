@@ -60,13 +60,16 @@ class SessionStarter
         ]);
 
         // Série par série depuis la dernière performance, sinon les cibles du programme.
-        $prev = self::lastPerformance($user, $ex->id)?->sets->where('is_completed', true)->values();
+        $last = self::lastPerformance($user, $ex->id);
+        $prev = $last?->sets->where('is_completed', true)->values();
+        // Cible relevée dans le programme depuis la dernière fois (progression) : on la prend, en bas de fourchette.
+        $raised = $last && $we->created_at > $last->created_at && $we->target_weight_kg > $prev->max('weight_kg');
         for ($n = 0; $n < $we->sets; $n++) {
             $pv = $prev?->get($n) ?? $prev?->last();
             $item->sets()->create([
                 'set_number' => $n + 1,
-                'weight_kg' => $ex->load_type === LoadType::Bodyweight ? 0 : ($pv?->weight_kg ?? $we->target_weight_kg ?? 0),
-                'reps' => $pv?->reps ?? $we->reps_max,
+                'weight_kg' => $ex->load_type === LoadType::Bodyweight ? 0 : ($raised ? $we->target_weight_kg : ($pv?->weight_kg ?? $we->target_weight_kg ?? 0)),
+                'reps' => $raised ? $we->reps_min : max($pv?->reps ?? $we->reps_max, $we->reps_min),
             ]);
         }
     }

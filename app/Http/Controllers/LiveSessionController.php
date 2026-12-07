@@ -10,6 +10,7 @@ use App\Models\Workout;
 use App\Models\WorkoutSession;
 use App\Services\CalorieEstimator;
 use App\Services\PersonalRecords;
+use App\Services\Progression;
 use App\Services\RunMetrics;
 use App\Services\SessionInProgressException;
 use App\Services\SessionStarter;
@@ -149,6 +150,7 @@ class LiveSessionController extends Controller
         return Inertia::render('Live/Summary', [
             'session' => $present,
             'records' => PersonalRecords::for($session),
+            'progression' => Progression::for($session)['changes'] ?? [],
             'previous' => $previous ? Present::session($previous) : null,
             'previousVolumes' => $isStrength ? $session->exercises->mapWithKeys(fn ($e) => [
                 $e->id => ($p = $e->exercise_id ? SessionStarter::lastPerformance($user, $e->exercise_id, $session->id) : null) ? VolumeCalculator::exercise($p) : null,
@@ -160,7 +162,7 @@ class LiveSessionController extends Controller
     public function complete(Request $request): RedirectResponse
     {
         $session = $this->currentOrFail();
-        $data = $request->validate(['rpe' => ['nullable', 'integer', 'between:1,5'], 'comment' => ['nullable', 'string', 'max:2000']]);
+        $data = $request->validate(['rpe' => ['nullable', 'integer', 'between:1,5'], 'comment' => ['nullable', 'string', 'max:2000'], 'harden' => ['boolean']]);
 
         if ($session->type === WorkoutType::Strength) {
             $session->load('exercises.sets');
@@ -181,8 +183,9 @@ class LiveSessionController extends Controller
             return redirect()->route('live.show');
         }
         $session->update(['status' => SessionStatus::Completed, 'ended_at' => now()]);
+        $raised = ($data['harden'] ?? false) && Progression::apply($session->fresh());
 
-        return redirect()->route('dashboard')->with('toast', 'Séance enregistrée');
+        return redirect()->route('dashboard')->with('toast', $raised ? 'Séance enregistrée, programme durci' : 'Séance enregistrée');
     }
 
     public function abandon(): RedirectResponse

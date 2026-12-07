@@ -20,7 +20,7 @@ it('seeds the prototype program with relations', function () {
     $frac = workout('Fractionné');
     $block = $frac->segments->firstWhere('kind.value', 'repeat');
     expect($frac->segments)->toHaveCount(3)
-        ->and($block->repeat_count)->toBe(5)
+        ->and($block->repeat_count)->toBe(8)
         ->and($block->children->pluck('speed_max_kmh')->all())->toBe([10.0, 7.0]);
 });
 

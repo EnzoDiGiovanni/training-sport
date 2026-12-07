@@ -17,6 +17,7 @@ import type { Session } from '@/types';
 const props = defineProps<{
     session: Session;
     records: string[];
+    progression: string[];
     previous: Session | null;
     previousVolumes: Record<number, number | null>;
     kcal: number;
@@ -25,7 +26,13 @@ const s = props.session;
 const sessionError = computed(
     () => (usePage().props.errors as Record<string, string>).session,
 );
-const form = useForm({ rpe: s.rpe, comment: s.comment ?? '' });
+const form = useForm({ rpe: s.rpe, comment: s.comment ?? '', harden: true });
+// Le serveur revérifie : une séance de muscu notée « Difficile » ou plus ne durcit rien.
+const showProgression = computed(
+    () =>
+        props.progression.length > 0 &&
+        (s.type === 'run' || (form.rpe ?? 0) <= 3),
+);
 const tiles = computed<[string, string | number][]>(() => {
     if (s.type === 'strength') {
         const sets = s.exercises.reduce((a, e) => a + e.sets.length, 0);
@@ -73,7 +80,12 @@ const runDeltas = computed<[string, number, string, number][]>(() => {
     ];
 });
 const save = () =>
-    form.post('/seance-en-cours/terminer', {
+    form
+        .transform((d) => ({
+            ...d,
+            harden: showProgression.value && d.harden,
+        }))
+        .post('/seance-en-cours/terminer', {
         onSuccess: () =>
             ['chrono', 'runform', 'rest'].forEach((k) =>
                 localStorage.removeItem(`recompo-${k}-${s.id}`),
@@ -200,6 +212,24 @@ const save = () =>
         <p v-else-if="s.rpe || s.comment" class="text-sm text-muted">
             {{ s.comment }}
         </p>
+        <div
+            v-if="showProgression"
+            class="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-4"
+        >
+            <p class="flex items-center gap-2 text-sm font-semibold">
+                <UIcon
+                    name="i-lucide-trending-up"
+                    class="size-4 text-primary"
+                />Séance réussie : on durcit la prochaine ?
+            </p>
+            <ul class="list-inside list-disc text-sm text-muted">
+                <li v-for="c in progression" :key="c">{{ c }}</li>
+            </ul>
+            <USwitch
+                v-model="form.harden"
+                label="Appliquer au programme en enregistrant"
+            />
+        </div>
         <p v-if="sessionError" class="text-sm text-error">{{ sessionError }}</p>
         <p class="text-xs text-dimmed">
             Dépense énergétique estimée : ≈ {{ fmtInt(kcal) }} kcal. Estimation
